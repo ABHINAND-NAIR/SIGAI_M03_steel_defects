@@ -33,14 +33,14 @@ Test set F1 scores for the Random Forest were: K_Scatch (0.948), Stains (0.889),
 
 1. Preprocessed the data. `Faults.NNA` is tab-separated with no header. The last 7 columns were one-hot encoded flags rather than measurements. I mapped them into a single label and dropped the flags to prevent data leakage.
 2. Validated data quality. I checked for missing values, duplicates, and constants. I verified internal consistency, confirming that coordinates and luminosity measurements were logically sound. I kept both `TypeOfSteel_A300` and `A400` because they are perfect complements (sum to 1) and don't hurt tree-based models.
-3. Split the data. I used a 60/20/20 stratified split. Training was for fitting, validation for tuning, and the test set was opened only once for the final evaluation.
+3. Split the data. I used a 60/20/20 stratified split. Training was for fitting, cross-validation and hyper-parameter tuning, validation for comparing the two model families and the class-weight variants, and the test set was opened only once for the final evaluation.
 4. Focused on macro F1. Accuracy is misleading here because the majority class (`Other_Faults`) makes up 34.67% of the data. Macro F1 gives every class equal importance.
 5. Tuned parameters. I ran 5-fold cross-validation on the training set to tune `max_depth`, `min_samples_leaf`, and `max_features`.
 6. Analyzed recall. I looked at per-class recall to see exactly which defects the models struggled to identify.
 
 ## Key findings
 
-* Rarity does not mean difficulty. `Dirtiness` is the rarest class (55 plates) but the forest caught it 81.8% of the time. `Pastry` is much larger (158 plates) but had the worst recall on the test set (0.419). It turns out how easy a defect is to identify depends on feature separability, not just sample size.
+* Rarity does not mean difficulty. `Dirtiness` is the rarest class (55 plates) but the forest caught it 81.8% of the time on validation (72.7% on the test set). `Pastry` is much larger (158 plates) but had the worst recall on the test set (0.419). It turns out how easy a defect is to identify depends on feature separability, not just sample size.
 * Confusion patterns. 44 of the 94 test errors occurred between `Bumps` and `Other_Faults`. Since `Other_Faults` is a catch-all category, some overlap is expected. The other defects were much easier to distinguish.
 * Overfitting vs. generalization. An unbounded tree memorized the training set (1.0000 macro F1) but performed poorly on validation (0.7322). The Random Forest steadily improved as I added more trees, proving that averaging decorrelated trees reduces variance.
 * Features as proxies. `Length_of_Conveyer` was the top feature for the forest, but it likely isn't a causal factor for defects. It only takes 84 distinct values, acting more as a marker for the production batch. It predicts well, but it doesn't explain the underlying mechanics.
