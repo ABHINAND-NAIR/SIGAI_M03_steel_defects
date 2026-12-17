@@ -1,110 +1,68 @@
-# SIGAI_M03 — Steel Plate Defect Classification
+# SIGAI M03: Steel Plate Defect Classification
 
-Decision Tree and Random Forest on the **Steel Plates Faults** dataset (UCI).
+I trained a Decision Tree and a Random Forest to classify steel plate defects using the UCI dataset.
 
-**ACM SIGAI ML Tasks, Season 2 — Task 3.**
+ACM SIGAI ML Tasks, Season 2: Task 3.
 
-1,941 steel plates inspected by a camera-based system. Each row is one detected defect
-region described by 27 numeric measurements — position, size, brightness and shape — plus
-the defect type a human assigned to it.
+The data covers 1,941 steel plates inspected by a camera system. Each row represents a defect region described by 27 numeric measurements (position, size, brightness, and shape) plus the defect label.
 
 | | |
 |---|---|
-| Target | one of 7 defect types (`Pastry`, `Z_Scratch`, `K_Scatch`, `Stains`, `Dirtiness`, `Bumps`, `Other_Faults`) |
-| Models | Decision Tree **and** Random Forest (both required by the brief) |
+| Target | one of 7 defect types (Pastry, Z_Scratch, K_Scatch, Stains, Dirtiness, Bumps, Other_Faults) |
+| Models | Decision Tree and Random Forest |
 | Split | 60% train / 20% validation / 20% test, stratified |
-| Seed | `SEED = 42` everywhere |
+| Seed | SEED = 42 |
 
-> The source file spells one class `K_Scatch` (missing an *r*). It is kept verbatim so the
-> notebook matches the data exactly; the UCI documentation calls it **K-Scratch**.
-
----
+The dataset calls one defect `K_Scatch` (it's missing an "r"). I kept this label so my notebook matches the data, even though UCI documentation lists it as "K-Scratch."
 
 ## Results
 
-Test set (20%, used exactly once, after every choice was already made):
+Test set (20%, set aside until all model tuning was finished):
 
 | Model | Accuracy | Precision (macro) | Recall (macro) | F1 (macro) | F1 (weighted) | Balanced acc |
 |---|---|---|---|---|---|---|
 | baseline (always "Other_Faults") | 0.3470 | 0.0000 | 0.1429 | 0.0000 | 0.0000 | 0.1429 |
 | Decision Tree | 0.6838 | 0.7214 | 0.6780 | 0.6934 | 0.6815 | 0.6780 |
-| **Random Forest** | **0.7584** | **0.7946** | **0.7386** | **0.7603** | **0.7552** | **0.7386** |
+| Random Forest | 0.7584 | 0.7946 | 0.7386 | 0.7603 | 0.7552 | 0.7386 |
 
-The Random Forest wins by **+7.6 points of accuracy** and **+6.7 points of macro F1** over
-the single tree, and that margin held on data neither model had seen.
+The Random Forest outperformed the single tree by 7.6 percentage points in accuracy and 6.7 points in macro F1, and these gains held up on the held-out test data.
 
-Per class, test set (random forest): `K_Scatch` F1 **0.948**, `Stains` **0.889**,
-`Pastry` **0.520**, `Dirtiness` **0.762**, `Bumps` **0.627**, `Other_Faults` **0.734**,
-`Z_Scratch` **0.842**.
+Test set F1 scores for the Random Forest were: K_Scatch (0.948), Stains (0.889), Z_Scratch (0.842), Dirtiness (0.762), Other_Faults (0.734), Bumps (0.627), and Pastry (0.520).
 
-## Approach in short
+## What I did
 
-1. **Read the file format correctly.** `Faults.NNA` is **tab-separated with no header**, and
-   its last 7 columns are a **one-hot encoding of the defect type**, not 7 measurements.
-   `Faults27x7_var` supplies the 34 column names. The 7 flags are collapsed into one label
-   and dropped; using them as features would leak the answer.
-2. **Check the data before trusting it.** Zero missing values, zero duplicate rows, no
-   constants, no non-numeric columns. Internal consistency verified (`LogOfAreas` =
-   log10(`Pixels_Areas`) to within 0.0001, max ≥ min luminosity, `X_Minimum` ≤ `X_Maximum`).
-   `TypeOfSteel_A300` + `TypeOfSteel_A400` = 1 on every row — perfect complements, harmless
-   for trees (fatal for a linear model), so both are kept.
-3. **Stratified 60/20/20 split.** Train fits and tunes; validation compares the two model
-   families and settles the class-weighting question; test is opened once, at the end.
-4. **Macro F1 is the metric, not accuracy.** The largest class is 34.67% of the data, so
-   always answering "Other_Faults" scores 34.67% while detecting nothing. Macro averaging
-   gives all 7 classes equal weight.
-5. **Tune with 5-fold cross-validation on the training set only** — `max_depth`,
-   `min_samples_leaf`, `max_features`, all scored by macro F1.
-6. **Report per-class recall.** A single accuracy number hides exactly the thing that matters
-   here: which defect types the model misses.
+1. Preprocessed the data. `Faults.NNA` is tab-separated with no header. The last 7 columns were one-hot encoded flags rather than measurements. I mapped them into a single label and dropped the flags to prevent data leakage.
+2. Validated data quality. I checked for missing values, duplicates, and constants. I verified internal consistency, confirming that coordinates and luminosity measurements were logically sound. I kept both `TypeOfSteel_A300` and `A400` because they are perfect complements (sum to 1) and don't hurt tree-based models.
+3. Split the data. I used a 60/20/20 stratified split. Training was for fitting, validation for tuning, and the test set was opened only once for the final evaluation.
+4. Focused on macro F1. Accuracy is misleading here because the majority class (`Other_Faults`) makes up 34.67% of the data. Macro F1 gives every class equal importance.
+5. Tuned parameters. I ran 5-fold cross-validation on the training set to tune `max_depth`, `min_samples_leaf`, and `max_features`.
+6. Analyzed recall. I looked at per-class recall to see exactly which defects the models struggled to identify.
 
 ## Key findings
 
-* **Class size does not predict difficulty.** The rarest class, `Dirtiness` (55 plates), is
-  found **81.8%** of the time by the final forest, while `Pastry` — nearly three times
-  bigger at 158 plates — has the lowest recall of any class (**62.5%** on validation,
-  0.419 on test). Difficulty tracks how separable a class is in feature space, not how many
-  examples it has.
-* **The errors collapse into one pair.** Of the 94 test misclassifications, **44** are
-  `Bumps` ↔ `Other_Faults`. `Other_Faults` is literally the residual category, so overlap is
-  expected. `Z_Scratch`, `K_Scatch` and `Stains` are barely confused with anything.
-* **The unbounded tree memorises.** At `max_depth=None` it scores **1.0000** macro F1 on
-  training data and **0.7322** on validation. The forest climbs from **0.6268** at one tree
-  to **0.8101** at 400 and never turns down — averaging decorrelated trees removes variance.
-* **`Length_of_Conveyer` is the forest's top feature and it is not a defect property.** It
-  has only 84 distinct values and acts as a **proxy for the production batch**. Genuinely
-  predictive, but useless as an explanation of what a defect *is*.
-* **Class weighting was tested, not assumed.** `class_weight="balanced"` lifts `Pastry`
-  recall from 0.625 to 0.8125 but drops `Other_Faults` from 0.716 to 0.582, and macro F1
-  falls from 0.8077 to 0.7955. The pre-declared rule (highest validation macro F1) therefore
-  selects the **default-weighted** forest — reported with the trade-off visible.
+* Rarity does not mean difficulty. `Dirtiness` is the rarest class (55 plates) but the forest caught it 81.8% of the time. `Pastry` is much larger (158 plates) but had the worst recall on the test set (0.419). It turns out how easy a defect is to identify depends on feature separability, not just sample size.
+* Confusion patterns. 44 of the 94 test errors occurred between `Bumps` and `Other_Faults`. Since `Other_Faults` is a catch-all category, some overlap is expected. The other defects were much easier to distinguish.
+* Overfitting vs. generalization. An unbounded tree memorized the training set (1.0000 macro F1) but performed poorly on validation (0.7322). The Random Forest steadily improved as I added more trees, proving that averaging decorrelated trees reduces variance.
+* Features as proxies. `Length_of_Conveyer` was the top feature for the forest, but it likely isn't a causal factor for defects. It only takes 84 distinct values, acting more as a marker for the production batch. It predicts well, but it doesn't explain the underlying mechanics.
+* Model selection. I tested using balanced class weights, but it lowered my overall F1 score. Per my pre-declared rule (highest validation macro F1), I kept the default-weighted Random Forest.
 
-## Files
+## Setup and how to run
 
-| File | What it is |
+| File | Description |
 |---|---|
-| `SIGAI_M03_steel_defects.ipynb` | the submission notebook, outputs included, runs top to bottom |
-| `README.md` | this file |
-| `requirements.txt` | dependencies |
-| `data/Faults.NNA` | the observations (not included in the submission zip) |
-| `data/Faults27x7_var` | the 34 column names |
+| SIGAI_M03_steel_defects.ipynb | The notebook, complete with outputs |
+| README.md | This file |
+| requirements.txt | Dependencies |
+| data/Faults.NNA | Observations |
+| data/Faults27x7_var | Column names |
 
-## How to run
+To run the notebook:
+1. Run `pip install -r requirements.txt`.
+2. Move `Faults.NNA` and `Faults27x7_var` into a folder named `data/`.
+3. Open the notebook and select **Kernel → Restart & Run All**.
 
-```bash
-pip install -r requirements.txt
-```
+## Limitations
 
-Put **both** `Faults.NNA` and `Faults27x7_var` in `data/`, then open the notebook and choose
-**Kernel → Restart & Run All**.
-
-## Honest limitations
-
-* **1,941 plates is small.** The rarest class has only 11 test plates, so any per-class recall
-  below about 0.6 on such a class carries roughly ±0.15 uncertainty. `Pastry` and `Bumps`
-  differences between the two models are within that noise.
-* **Three classes may be genuinely inseparable.** `Pastry`, `Bumps` and `Other_Faults` overlap
-  in feature space. Better results would need different measurements — surface texture,
-  defect depth, imaging at other scales — not a different model.
-* **The batch proxy may not transfer.** A model that partly learns "which production run was
-  this" may not generalise to a different factory.
+* Dataset size. With only 1,941 samples, per-class recall for rare classes carries significant uncertainty. The performance differences I saw between models on specific classes like `Pastry` could be down to noise.
+* Feature overlap. Classes like `Pastry`, `Bumps`, and `Other_Faults` share too much feature space. To improve these results, we'd likely need more descriptive measurements, not just a different model.
+* Batch bias. Since the model likely learned which production batch it was looking at, its performance might drop if it were moved to a different factory line.
